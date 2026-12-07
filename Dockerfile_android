@@ -1,51 +1,40 @@
-# https://hub.docker.com/_/ubuntu
-# using this one intead of openjdk image, so we are in control of the Unbuntu base image
-FROM ubuntu:24.04
+FROM ubuntu:26.04
 
-# build-essential: compilers etc.
-# devscripts: make command etc.
-# java jdk: android sdk tools require it
 RUN apt-get update && \
-    apt-get install -y build-essential devscripts openjdk-8-jdk 
-RUN apt-get install wget
+    apt-get install -y --no-install-recommends \
+        build-essential devscripts wget curl ca-certificates git lib32stdc++6 lib32z1 libc6-dev gcc \
+        openjdk-17-jdk openjdk-21-jdk openjdk-8-jdk \
+        gradle dos2unix android-sdk-build-tools brotli jq rustup
 
-# install android sdk
-# download URL: https://developer.android.com/studio#command-tools
-ENV ANDROID_HOME=/root
-ENV PATH=$PATH:$ANDROID_HOME/tools:$ANDROID_HOME/tools/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/build-tools
-RUN curl -L https://dl.google.com/android/repository/sdk-tools-linux-4333796.zip -o sdktools.zip && \
-    unzip sdktools.zip -d /root && \
-    rm sdktools.zip
-RUN mkdir ~/.android && touch ~/.android/repositories.cfg && \
-    yes | sdkmanager "platform-tools" "build-tools;29.0.2" "platforms;android-29"
+ENV ANDROID_HOME=/root/android-sdk
+ENV PATH=$PATH:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools
 
-# install android ndk
-# 'ndk-bundle' is the default directory name when NDK is installed through Android Studio so reusing that naming convention
-# download URL: https://developer.android.com/ndk/downloads
-RUN curl -L https://dl.google.com/android/repository/android-ndk-r21-linux-x86_64.zip -o androidndk.zip && \
-    unzip androidndk.zip -d /root && \
-    rm androidndk.zip && \
-    mv /root/android-ndk* /root/ndk-bundle
+RUN curl -L https://dl.google.com/android/repository/commandlinetools-linux-17093898_latest.zip -o cmdtools.zip && \
+    mkdir -p $ANDROID_HOME/cmdline-tools && \
+    unzip -q cmdtools.zip -d $ANDROID_HOME/cmdline-tools && \
+    mv $ANDROID_HOME/cmdline-tools/cmdline-tools $ANDROID_HOME/cmdline-tools/latest && \
+    rm cmdtools.zip
 
-RUN apt-get update && apt-get install -y gradle dos2unix android-sdk-build-tools brotli jq
-RUN apt-get install -y openjdk-17-jdk openjdk-21-jdk
+RUN yes | sdkmanager --licenses > /dev/null && \
+    sdkmanager "platform-tools" "build-tools;37.0.0" "platforms;android-36" "ndk;30.0.16248370"
 
-# Install Node.js and npm
+RUN ln -s $ANDROID_HOME/ndk/30.0.16248370 /root/ndk-bundle
+ENV ANDROID_NDK_HOME=/root/ndk-bundle
+
 RUN curl -fsSL https://deb.nodesource.com/setup_22.x | bash - && \
     apt-get install -y nodejs && \
     rm -rf /var/lib/apt/lists/*
 
-# setup env vars and paths
-ENV CONTAINER=true \
-    ANDROID_SDK_PATH=/root \
-    ANDROID_SDK_ROOT=/root \
-    ANDROID_NDK_PATH=/root/ndk-bundle \
-    ANDROID_NDK_ROOT=/root/ndk-bundle
+#ENV CONTAINER=true \
+#    ANDROID_SDK_PATH=/root \
+#    ANDROID_SDK_ROOT=/root \
+#    ANDROID_NDK_PATH=/root/ndk-bundle \
+#    ANDROID_NDK_ROOT=/root/ndk-bundle
 
 WORKDIR /srv/services/jenkins-agent
 
 # Install curl
-RUN apt-get update && apt-get install -y curl && rm -rf /var/lib/apt/lists/*
+RUN rm -rf /var/lib/apt/lists/*
 
 # Copy custom startup script
 COPY entrypoint.sh /entrypoint.sh
